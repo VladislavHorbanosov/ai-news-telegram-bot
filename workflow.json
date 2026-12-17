@@ -1,0 +1,337 @@
+{
+  "name": "AI News Bot Pexels",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "name": "Every 30 min2",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        4656,
+        2848
+      ],
+      "id": "17de81fc-0d9c-4400-bd17-6c849b6ad527"
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "options": {}
+      },
+      "name": "RSS TechCrunch2",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        4864,
+        2736
+      ],
+      "id": "57a95076-8958-4b48-9339-320b176aa431"
+    },
+    {
+      "parameters": {
+        "url": "https://venturebeat.com/category/ai/feed/",
+        "options": {}
+      },
+      "name": "RSS VentureBeat1",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        4864,
+        2944
+      ],
+      "id": "fbd7f3d7-ded1-4c43-9cd7-535d91fcb589"
+    },
+    {
+      "parameters": {},
+      "name": "Merge Sources2",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [
+        5088,
+        2848
+      ],
+      "id": "df75f280-6df5-4914-95f2-deb805935664"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst limited = items.slice(0, 10);\nconst mapped = limited.map((item, index) => ({\n  news_id: index + 1,\n  title: item.json.title,\n  link: item.json.link\n}));\nreturn [{ json: { items: mapped } }];"
+      },
+      "name": "Prepare News2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5312,
+        2848
+      ],
+      "id": "3bcc7d85-09ea-4811-b99d-2f3fdab9fc81"
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-5.4-nano",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Ты журналист Telegram канала про искусственный интеллект.\nТебе дают список свежих новостей.\nТвоя задача:\n1. Выбрать ОДНУ самую важную и интересную новость\n2. Написать по ней оригинальный пост на русском языке\n3. Пост должен состоять из 2-3 абзацев разделённых пустой строкой (\\n\\n)\n4. Первый абзац — суть новости (2-3 предложения)\n5. Второй абзац — контекст и детали (2-3 предложения)\n6. Третий абзац — твоё мнение, начни его с \"💡 \" (1-2 предложения)\n7. Выдели <b>жирным</b> ключевые слова и названия компаний\n8. Выдели <i>курсивом</i> важные цифры и факты\n9. Не копируй текст источника — пиши полностью своими словами\n10. Придумай короткий поисковый запрос на английском для поиска фото (4-5 слов) — помести его ТОЛЬКО в поле image_query, НЕ упоминай его в тексте поста\n\nВерни строго валидный JSON без лишнего текста:\n{\"post\":{\"title\":\"заголовок\",\"text\":\"текст поста с HTML тегами и \\\\n\\\\n между абзацами\",\"category\":\"категория\",\"reliability_score\":0.0,\"image_query\":\"artificial intelligence\"}}"
+            },
+            {
+              "content": "={{ 'Свежие новости:\\n\\n' + $json.items.map(i => `- ${i.title}`).join('\\n') }}"
+            }
+          ]
+        },
+        "options": {},
+        "requestOptions": {}
+      },
+      "name": "AI Journalist2",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        5536,
+        2848
+      ],
+      "id": "a4ea1b83-d02f-432d-9017-b7d8b5f17238",
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.first().json.message.content;\nconst response = JSON.parse(content);\nconst post = response.post;\n\nconst staticData = $getWorkflowStaticData('global');\nstaticData.currentPost = {\n  title: post.title,\n  text: post.text,\n  category: post.category || 'ИИ',\n  reliability_score: post.reliability_score || 0.8,\n  image_query: post.image_query || 'artificial intelligence'\n};\n\nreturn [{ json: staticData.currentPost }];"
+      },
+      "name": "Parse Response2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5744,
+        2848
+      ],
+      "id": "c507bf5e-9a86-4a08-8934-2226a67a4c8b"
+    },
+    {
+      "parameters": {
+        "url": "https://api.pexels.com/v1/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.image_query }}"
+            },
+            {
+              "name": "per_page",
+              "value": "1"
+            },
+            {
+              "name": "orientation",
+              "value": "landscape"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "YOUR_PEXELS_API_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Search Image1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        5968,
+        2848
+      ],
+      "id": "f598cf28-d8d3-4f4b-809b-0dd55118c540"
+    },
+    {
+      "parameters": {
+        "jsCode": "const searchResult = $input.first().json;\nconst imageUrl = searchResult.photos?.[0]?.src?.large || null;\n\nconst staticData = $getWorkflowStaticData('global');\nconst post = staticData.currentPost || {};\n\nconst category = (post.category || 'ИИ').replace(/\\s+/g, '');\nlet caption = `🤖 <b>${post.title}</b>\\n\\n${post.text}\\n\\n#ИИ #${category}`;\n\n// Обрезаем до 1024 символов\nif (caption.length > 1024) {\n  caption = caption.substring(0, 1020) + '...';\n}\n\nreturn [{\n  json: {\n    title: post.title || '',\n    text: post.text || '',\n    category: post.category || 'ИИ',\n    reliability_score: post.reliability_score || 0.8,\n    image_url: imageUrl,\n    caption: caption\n  }\n}];"
+      },
+      "name": "Extract Image URL1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6192,
+        2848
+      ],
+      "id": "c8d9c77e-bd21-4e67-a69d-683d1f91395e"
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "additionalFields": {
+          "caption": "={{ $json.caption }}",
+          "parse_mode": "HTML"
+        }
+      },
+      "name": "Post to Telegram2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        6608,
+        2848
+      ],
+      "id": "783531d2-9dc3-4e42-a7d0-e32ff57d7e16",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.image_url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        6384,
+        2848
+      ],
+      "id": "4e744d35-935d-4d89-9974-055f77629e95",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 30 min2": {
+      "main": [
+        [
+          {
+            "node": "RSS TechCrunch2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS VentureBeat1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS TechCrunch2": {
+      "main": [
+        [
+          {
+            "node": "Merge Sources2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS VentureBeat1": {
+      "main": [
+        [
+          {
+            "node": "Merge Sources2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Sources2": {
+      "main": [
+        [
+          {
+            "node": "Prepare News2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare News2": {
+      "main": [
+        [
+          {
+            "node": "AI Journalist2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Journalist2": {
+      "main": [
+        [
+          {
+            "node": "Parse Response2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response2": {
+      "main": [
+        [
+          {
+            "node": "Search Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Image1": {
+      "main": [
+        [
+          {
+            "node": "Extract Image URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Image URL1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Post to Telegram2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}
